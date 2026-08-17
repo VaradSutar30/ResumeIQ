@@ -1,97 +1,179 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, Loader2, AlertCircle } from "lucide-react";
 
 export default function AnalyzeButton({ resume, jd }) {
   const router = useRouter();
+
   const [loading, setLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState(""); // New state to handle errors gracefully
+  const [errorMessage, setErrorMessage] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
+  // Cooldown timer
+  useEffect(() => {
+    if (cooldown <= 0) return;
+
+    const timer = setInterval(() => {
+      setCooldown((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
   const handleAnalyze = async () => {
-    // Clear any previous errors when the user tries again
     setErrorMessage("");
 
-    if (!resume || !jd) {
-      setErrorMessage("Please upload both a Resume and a Job Description.");
+    // Validate resume
+    if (!resume) {
+      setErrorMessage("Please upload a resume.");
+      return;
+    }
+
+    // Validate job description
+    if (!jd) {
+      setErrorMessage("Please provide a Job Description.");
       return;
     }
 
     setLoading(true);
 
     try {
+      // Create FormData
       const formData = new FormData();
 
-      formData.append("resume", resume);
+      // IMPORTANT:
+      // Backend expects "file"
+      formData.append("file", resume);
+
+      // Backend expects "jd"
       formData.append("jd", jd);
 
+      console.log("Sending resume:", {
+        name: resume.name,
+        type: resume.type,
+        size: resume.size,
+      });
+
+      console.log("Job description:", jd);
+
+      // Call API
       const response = await fetch("/api/analyze", {
         method: "POST",
         body: formData,
       });
 
-      if (!response.ok) {
-        let errorData;
-        
-        // Safely try to parse JSON, fallback if the server returns HTML (e.g., 500 error)
-        try {
-          errorData = await response.json();
-        } catch (parseError) {
-          errorData = { message: `Server error: ${response.status}` };
-        }
-        
-        // Check specifically for Rate Limit / Quota errors (HTTP 429)
-        if (response.status === 429) {
-           throw new Error("We are receiving too many requests right now. Please wait 30 seconds and try again.");
-        }
+      // Handle 429 Rate Limit
+      if (response.status === 429) {
+        setCooldown(30);
 
-        console.error(`API Error (${response.status} ${response.statusText}):`, errorData);
-        throw new Error(errorData.error?.message || errorData.message || "An error occurred during analysis.");
+        throw new Error(
+          "We are receiving too many requests right now. Please wait 30 seconds before trying again."
+        );
       }
 
+      // Handle other errors
+      if (!response.ok) {
+  let errorData = {};
+
+  try {
+    errorData = await response.json();
+  } catch {
+    errorData = {
+      message: `Server error: ${response.status}`,
+    };
+  }
+
+  console.error("FULL API ERROR:", errorData);
+
+  throw new Error(
+    errorData?.details ||
+    errorData?.message ||
+    errorData?.error?.message ||
+    `API Error: ${response.status}`
+  );
+}
+
+      // Parse successful response
       const data = await response.json();
 
+      console.log("Analysis response:", data);
+
+      // Check API response
       if (!data.success) {
         throw new Error(data.message || "Analysis failed.");
       }
 
       // Save analysis result
-      sessionStorage.setItem("analysis", JSON.stringify(data.data));
+      sessionStorage.setItem(
+        "analysis",
+        JSON.stringify(data.data)
+      );
 
       // Save resume preview URL
-      const resumeUrl = URL.createObjectURL(resume);
-      sessionStorage.setItem("resumeUrl", resumeUrl);
+      if (resume instanceof File) {
+        const resumeUrl = URL.createObjectURL(resume);
 
+        sessionStorage.setItem("resumeUrl", resumeUrl);
+      }
+
+      // Go to result page
       router.push("/result");
     } catch (error) {
       console.error("Caught Error:", error);
-      // Set the error message in the UI instead of using alert()
-      setErrorMessage(error.message); 
+
+      setErrorMessage(
+        error?.message ||
+          "Failed to analyze the resume. Please try again."
+      );
     } finally {
       setLoading(false);
     }
   };
 
+  const isButtonDisabled =
+    loading || cooldown > 0;
+
   return (
     <div className="flex flex-col items-center pt-8 gap-4">
-      {/* Error Message UI */}
+      {/* Error Message */}
       {errorMessage && (
         <div className="flex items-center gap-2 text-red-600 bg-red-50 border border-red-200 px-4 py-3 rounded-lg max-w-md text-sm text-center">
-          <AlertCircle size={18} className="shrink-0" />
+          <AlertCircle
+            size={18}
+            className="shrink-0"
+          />
+
           <p>{errorMessage}</p>
         </div>
       )}
 
+      {/* Analyze Button */}
       <button
+        type="button"
         onClick={handleAnalyze}
-        disabled={loading}
+        disabled={isButtonDisabled}
         className="rounded-xl bg-violet-600 px-8 py-4 font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {loading ? (
           <span className="flex items-center gap-2">
-            <Loader2 className="animate-spin" size={18} />
+            <Loader2
+              className="animate-spin"
+              size={18}
+            />
             Analyzing...
+          </span>
+        ) : cooldown > 0 ? (
+          <span className="flex items-center gap-2">
+            Please wait {cooldown}s
           </span>
         ) : (
           <span className="flex items-center gap-2">
