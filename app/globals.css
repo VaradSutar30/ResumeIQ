@@ -50,6 +50,10 @@ body {
   background: #7c3aed;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 /* -----------------------------
    Floating Animation
 ------------------------------*/

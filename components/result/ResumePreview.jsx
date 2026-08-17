@@ -1,68 +1,72 @@
 "use client";
 
-import { useState } from "react";
-import { Document, Page, pdfjs } from "react-pdf";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-
-import "react-pdf/dist/Page/TextLayer.css";
-import "react-pdf/dist/Page/AnnotationLayer.css";
-
-pdfjs.GlobalWorkerOptions.workerSrc =
-  `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+import { useEffect, useState } from "react";
+import { FileText, Loader2 } from "lucide-react";
 
 export default function ResumePreview({ file }) {
-  const [pages, setPages] = useState(0);
-  const [page, setPage] = useState(1);
+  const [pdfUrl, setPdfUrl] = useState("");
+
+  useEffect(() => {
+    if (!file) {
+      setPdfUrl("");
+      return;
+    }
+
+    // If the stored value is already a data URL
+    if (file.startsWith("data:application/pdf")) {
+      setPdfUrl(file);
+      return;
+    }
+
+    // Backward compatibility for old blob URLs
+    if (file.startsWith("blob:")) {
+      setPdfUrl(file);
+      return;
+    }
+
+    setPdfUrl(file);
+  }, [file]);
+
+  if (!file) {
+    return (
+      <div className="flex h-[700px] items-center justify-center rounded-2xl border border-slate-200 bg-white">
+        <div className="text-center text-slate-500">
+          <FileText
+            size={48}
+            className="mx-auto mb-3"
+          />
+          <p className="font-medium">
+            Resume preview unavailable
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!pdfUrl) {
+    return (
+      <div className="flex h-[700px] items-center justify-center rounded-2xl border border-slate-200 bg-white">
+        <Loader2
+          className="animate-spin text-violet-600"
+          size={32}
+        />
+      </div>
+    );
+  }
 
   return (
-    <div className="rounded-3xl border bg-white shadow-sm">
-
-      <div className="flex items-center justify-between border-b p-5">
-
-        <h2 className="text-xl font-bold">
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="border-b border-slate-200 px-5 py-4">
+        <h2 className="text-lg font-semibold text-slate-900">
           Resume Preview
         </h2>
-
-        <div className="flex items-center gap-3">
-
-          <button
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="rounded-lg border p-2 disabled:opacity-40"
-          >
-            <ChevronLeft size={18} />
-          </button>
-
-          <span>
-            {page} / {pages || 1}
-          </span>
-
-          <button
-            disabled={page === pages}
-            onClick={() => setPage((p) => p + 1)}
-            className="rounded-lg border p-2 disabled:opacity-40"
-          >
-            <ChevronRight size={18} />
-          </button>
-
-        </div>
-
       </div>
 
-      <div className="flex justify-center overflow-auto bg-gray-100 p-6">
-
-        <Document
-          file={file}
-          onLoadSuccess={({ numPages }) => setPages(numPages)}
-        >
-          <Page
-            pageNumber={page}
-            width={450}
-          />
-        </Document>
-
-      </div>
-
+      <iframe
+        src={pdfUrl}
+        className="h-[700px] w-full"
+        title="Resume Preview"
+      />
     </div>
   );
 }

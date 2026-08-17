@@ -50,7 +50,6 @@ export default function AnalyzeButton({ resume, jd }) {
       // Create FormData
       const formData = new FormData();
 
-      // IMPORTANT:
       // Backend expects "file"
       formData.append("file", resume);
 
@@ -71,7 +70,7 @@ export default function AnalyzeButton({ resume, jd }) {
         body: formData,
       });
 
-      // Handle 429 Rate Limit
+      // Handle rate limit
       if (response.status === 429) {
         setCooldown(30);
 
@@ -80,27 +79,30 @@ export default function AnalyzeButton({ resume, jd }) {
         );
       }
 
-      // Handle other errors
+      // Handle API errors
       if (!response.ok) {
-  let errorData = {};
+        let errorData = {};
 
-  try {
-    errorData = await response.json();
-  } catch {
-    errorData = {
-      message: `Server error: ${response.status}`,
-    };
-  }
+        try {
+          errorData = await response.json();
+        } catch {
+          errorData = {
+            message: `Server error: ${response.status}`,
+          };
+        }
 
-  console.error("FULL API ERROR:", errorData);
+        console.error(
+          `API Error (${response.status} ${response.statusText}):`,
+          errorData
+        );
 
-  throw new Error(
-    errorData?.details ||
-    errorData?.message ||
-    errorData?.error?.message ||
-    `API Error: ${response.status}`
-  );
-}
+        throw new Error(
+          errorData?.details ||
+            errorData?.message ||
+            errorData?.error?.message ||
+            `API Error: ${response.status}`
+        );
+      }
 
       // Parse successful response
       const data = await response.json();
@@ -109,7 +111,9 @@ export default function AnalyzeButton({ resume, jd }) {
 
       // Check API response
       if (!data.success) {
-        throw new Error(data.message || "Analysis failed.");
+        throw new Error(
+          data.message || "Analysis failed."
+        );
       }
 
       // Save analysis result
@@ -118,15 +122,33 @@ export default function AnalyzeButton({ resume, jd }) {
         JSON.stringify(data.data)
       );
 
-      // Save resume preview URL
+      // ------------------------------------------------
+      // Save PDF for Resume Preview
+      // ------------------------------------------------
       if (resume instanceof File) {
-        const resumeUrl = URL.createObjectURL(resume);
+        const reader = new FileReader();
 
-        sessionStorage.setItem("resumeUrl", resumeUrl);
+        reader.onload = () => {
+          sessionStorage.setItem(
+            "resumeUrl",
+            reader.result
+          );
+
+          // Navigate only after PDF is stored
+          router.push("/result");
+        };
+
+        reader.onerror = () => {
+          throw new Error(
+            "Failed to prepare resume preview."
+          );
+        };
+
+        reader.readAsDataURL(resume);
+      } else {
+        // If resume is not a File, still go to result
+        router.push("/result");
       }
-
-      // Go to result page
-      router.push("/result");
     } catch (error) {
       console.error("Caught Error:", error);
 
