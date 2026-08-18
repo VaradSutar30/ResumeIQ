@@ -1,3 +1,9 @@
+import { GoogleGenAI } from "@google/genai";
+
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+});
+
 export async function analyzeResume(resumeText, jobDescription) {
   const prompt = `
 You are an expert ATS Resume Analyzer.
@@ -12,8 +18,7 @@ ${resumeText}
 Job Description:
 ${jobDescription}
 
-Return ONLY valid JSON in this format:
-
+Return ONLY valid JSON matching this exact structure:
 {
   "atsScore": 0,
   "overallRating": "",
@@ -35,64 +40,42 @@ Return ONLY valid JSON in this format:
   ],
   "resumeChecks": [],
   "sectionFeedback": {
-    "summary": {
-      "score": 0,
-      "feedback": ""
-    },
-    "skills": {
-      "score": 0,
-      "feedback": ""
-    },
-    "projects": {
-      "score": 0,
-      "feedback": ""
-    },
-    "experience": {
-      "score": 0,
-      "feedback": ""
-    },
-    "education": {
-      "score": 0,
-      "feedback": ""
+    "summary": { "score": 0, "feedback": "" },
+    "skills": { "score": 0, "feedback": "" },
+    "projects": { "score": 0, "feedback": "" },
+    "experience": { "score": 0, "feedback": "" },
+    "education": { "score": 0, "feedback": "" }
+  }
+}`;
+
+  const maxRetries = 3;
+  let attempt = 0;
+
+  while (attempt < maxRetries) {
+    try {
+      const response = await ai.models.generateContent({
+        model: "gemini-3.6-flash",
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+        },
+      });
+
+      if (!response.text) {
+        throw new Error("Empty response from Gemini API.");
+      }
+
+      return JSON.parse(response.text);
+    } catch (error) {
+      attempt++;
+      if (attempt >= maxRetries) {
+        console.error("Gemini Execution Error:", error);
+        throw new Error(error.message || "Failed to analyze resume with Gemini.");
+      }
+
+      const waitTime = Math.pow(2, attempt) * 1000;
+      console.warn(`Gemini busy/failed. Retrying in ${waitTime}ms... (Attempt ${attempt}/${maxRetries})`);
+      await new Promise((resolve) => setTimeout(resolve, waitTime));
     }
   }
-}
-
-
-`;
-
-const response = await fetch(
-  `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${process.env.GEMINI_API_KEY}`,
-  {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            {
-              text: prompt,
-            },
-          ],
-        },
-      ],
-    }),
-  }
-);
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    console.error(data);
-    throw new Error(data.error?.message || "Gemini API Error");
-  }
-
-  const text = data.candidates[0].content.parts[0].text
-    .replace(/```json/g, "")
-    .replace(/```/g, "")
-    .trim();
-
-  return JSON.parse(text);
 }

@@ -6,26 +6,40 @@ export async function extractPdfText(file) {
       throw new Error("No PDF file provided.");
     }
 
-    console.log("PDF received:", file.name, file.size);
-
+    // Convert File → ArrayBuffer
     const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
 
+    // Convert ArrayBuffer → Uint8Array
+    const uint8Array = new Uint8Array(arrayBuffer);
+
+    console.log(
+      "PDF received:",
+      file.name,
+      file.type,
+      file.size
+    );
+
+    // Create PDF parser
     const parser = new PDFParse({
-      data: buffer,
+      data: uint8Array,
     });
 
+    // Extract text
     const result = await parser.getText();
 
+    // Destroy parser resources
     await parser.destroy();
 
-    const text = result?.text || "";
+    const text = result?.text?.trim() || "";
 
-    console.log("Extracted PDF text length:", text.length);
+    console.log(
+      "Extracted PDF text length:",
+      text.length
+    );
 
-    if (!text.trim()) {
+    if (!text) {
       throw new Error(
-        "Could not extract text from this PDF. Please upload a text-based PDF."
+        "Could not extract text from this PDF. The PDF may be scanned or image-based."
       );
     }
 
@@ -35,7 +49,7 @@ export async function extractPdfText(file) {
 
     throw new Error(
       `PDF text extraction failed: ${
-        error?.message || "Unknown PDF extraction error"
+        error?.message || "Unknown PDF error"
       }`
     );
   }
